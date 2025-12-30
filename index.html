@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Master V16 (互联网协同版)</title>
+    
+    <!-- 1. 资源全部走 HTTPS，确保 GitHub Pages 不报错 -->
+    <link href="https://cdn.staticfile.org/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.staticfile.org/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+        :root { --primary-color: #0d6efd; --bg-color: #f4f6f8; }
+        body { font-family: 'Segoe UI', "Microsoft YaHei", sans-serif; background-color: var(--bg-color); padding-bottom: 60px; -webkit-font-smoothing: antialiased; }
+        
+        #loading-mask { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff; z-index: 99999; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.5s; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #0d6efd; border-radius: 50%; width: 45px; height: 45px; animation: spin 1s linear infinite; margin-bottom: 15px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        [v-cloak] { display: none !important; }
+
+        .app-container { max-width: 98%; margin: 20px auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.05); }
+        .collab-bar { background: #eaf2ff; border: 1px solid #cce5ff; color: #004085; padding: 12px 20px; border-radius: 8px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+        
+        .gantt-wrapper { border: 1px solid #dee2e6; border-radius: 8px; background: #fff; display: flex; overflow: hidden; height: 600px; }
+        .gantt-sidebar { width: 260px; border-right: 1px solid #dee2e6; overflow-y: hidden; background: #f8f9fa; flex-shrink: 0; font-size: 14px; }
+        .gantt-main { flex-grow: 1; overflow: auto; position: relative; }
+        .gantt-header { height: 45px; border-bottom: 1px solid #dee2e6; background: #f8f9fa; display: flex; align-items: center; position: sticky; top: 0; z-index: 10; }
+        .gantt-row { height: 40px; border-bottom: 1px solid #f1f1f1; display: flex; align-items: center; position: relative; transition: background 0.1s; }
+        .gantt-row:hover { background-color: #f9f9f9; }
+        .gantt-bar { position: absolute; height: 24px; top: 8px; border-radius: 4px; font-size: 12px; color: #fff; padding: 0 8px; line-height: 24px; cursor: pointer; white-space: nowrap; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.15); z-index: 5; }
+        .gantt-progress-overlay { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(0,0,0,0.2); pointer-events: none; }
+
+        .task-card { background: white; padding: 12px; border: 1px solid #eee; margin-bottom: 10px; border-radius: 8px; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+        .task-card:hover { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0,0,0,0.08); }
+        .modal-mask { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); backdrop-filter: blur(2px); z-index: 2000; display: flex; justify-content: center; align-items: center; }
+        .modal-panel { background: white; padding: 30px; border-radius: 12px; width: 550px; max-width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+        .log-box { font-size: 12px; font-family: monospace; color: #666; background: #f8f9fa; border: 1px solid #eee; height: 100px; overflow-y: auto; padding: 8px; margin-top: 15px; border-radius: 4px; }
+
+        .tree-indent { display: inline-block; width: 22px; text-align: center; cursor: pointer; color: #adb5bd; }
+        .matrix-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 40px 1fr 1fr; gap: 15px; height: 650px; }
+        .quadrant { border: 1px solid #eee; border-radius: 8px; padding: 15px; overflow-y: auto; background: #fafafa; }
+        .q1 { border-top: 3px solid #dc3545; } .q2 { border-top: 3px solid #0d6efd; }
+        .q3 { border-top: 3px solid #ffc107; } .q4 { border-top: 3px solid #6c757d; }
+    </style>
+</head>
+<body>
+
+<div id="loading-mask">
+    <div class="loader"></div>
+    <h5 class="text-secondary mt-2">云端服务连接中...</h5>
+</div>
+
+<div id="app" v-cloak>
+    <div class="app-container">
+        <!-- 顶部 -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-3 border-bottom">
+            <h4 class="m-0 text-primary fw-bold"><i class="fas fa-globe-asia me-2"></i>Project Master V16</h4>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-primary" @click="openCollab" :disabled="isConnected">
+                    <i class="fas fa-signal me-1"></i> {{ isConnected ? '已连接互联网' : '互联网协同' }}
+                </button>
+                <div class="btn-group">
+                    <button class="btn btn-primary" @click="saveData"><i class="fas fa-save me-1"></i> 保存</button>
+                    <button class="btn btn-success" @click="exportJSON"><i class="fas fa-file-export me-1"></i> 导出</button>
+                    <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()"><i class="fas fa-file-import me-1"></i> 导入</button>
+                    <button class="btn btn-warning text-white" @click="exportPPT"><i class="fas fa-file-powerpoint me-1"></i> PPT</button>
+                </div>
+                <input type="file" id="fileInput" hidden @change="importJSON" accept=".json">
+            </div>
+        </div>
+
+        <!-- 协同状态 -->
+        <div v-if="isConnected" class="collab-bar">
+            <div class="d-flex align-items-center">
+                <span class="badge bg-primary me-2">{{ isHost ? '房主' : '访客' }}</span>
+                <span class="text-secondary me-2">房间ID:</span>
+                <strong class="user-select-all bg-white px-2 py-1 rounded border font-monospace">{{ roomId }}</strong>
+                <button class="btn btn-sm btn-light border ms-2" @click="copyId" title="复制ID"><i class="fas fa-copy"></i></button>
+                <span class="ms-3 small text-success" v-if="isHost"><i class="fas fa-user-check me-1"></i>{{ connections.length }} 人在线</span>
+            </div>
+            <div>
+                <span v-if="isSyncing" class="text-warning small me-3 fw-bold"><i class="fas fa-sync fa-spin me-1"></i>数据同步中...</span>
+                <button class="btn btn-sm btn-danger px-3" @click="disconnect">断开</button>
+            </div>
+        </div>
+
+        <!-- 视图切换 -->
+        <div class="d-flex justify-content-center mb-4">
+            <div class="btn-group shadow-sm">
+                <button class="btn px-4" :class="view==='list'?'btn-primary':'btn-outline-primary'" @click="view='list'">列表模式</button>
+                <button class="btn px-4" :class="view==='matrix'?'btn-primary':'btn-outline-primary'" @click="view='matrix'">四象限</button>
+                <button class="btn px-4" :class="view==='gantt'?'btn-primary':'btn-outline-primary'" @click="view='gantt'">甘特图</button>
+            </div>
+        </div>
+
+        <!-- 内容区域 -->
+        <div id="capture-area" class="bg-white p-2">
+            <!-- 列表 -->
+            <div v-if="view==='list'">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th width="32%">事项 (点击折叠)</th>
+                                <th width="10%">负责人</th>
+                                <th width="12%">时间</th>
+                                <th width="15%">进度描述</th>
+                                <th width="8%">进度%</th>
+                                <th width="5%" class="text-center">重</th>
+                                <th width="5%" class="text-center">急</th>
+                                <th width="13%" class="text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="table-active">
+                                <td>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text border-0 bg-transparent"><i class="fas fa-plus text-muted"></i></span>
+                                        <input class="form-control" v-model="newItem.title" placeholder="输入新事项..." @keyup.enter="addItem(null)">
+                                    </div>
+                                </td>
+                                <td><input class="form-control form-control-sm" v-model="newItem.owner"></td>
+                                <td><input type="date" class="form-control form-control-sm" v-model="newItem.start"></td>
+                                <td><input class="form-control form-control-sm" v-model="newItem.progressDesc"></td>
+                                <td><span class="badge bg-secondary">0%</span></td>
+                                <td colspan="2"></td>
+                                <td class="text-center"><button class="btn btn-sm btn-primary w-100" @click="addItem(null)">添加</button></td>
+                            </tr>
+                            <tr v-for="t in flatTasks" :key="t.id">
+                                <td :style="{paddingLeft: (t.level*25+10)+'px'}">
+                                    <div class="d-flex align-items-center">
+                                        <i v-if="t.hasChildren" class="fas tree-indent me-1" :class="t.expanded?'fa-caret-down':'fa-caret-right'" @click="toggleExpand(t)"></i>
+                                        <span v-else class="tree-indent me-1"></span>
+                                        <input type="checkbox" class="form-check-input me-2" v-model="t.completed">
+                                        <span :class="{'text-decoration-line-through text-muted': t.completed, 'fw-bold': t.hasChildren}">{{t.title}}</span>
+                                    </div>
+                                </td>
+                                <td><span class="badge bg-light text-dark border">{{t.owner}}</span></td>
+                                <td><div class="small">{{t.start}}</div><div class="small text-muted">{{t.days}}天</div></td>
+                                <td><div class="small text-muted text-truncate" style="max-width:150px" :title="t.progressDesc">{{t.progressDesc}}</div></td>
+                                <td>
+                                    <div class="progress" style="height:6px"><div class="progress-bar bg-success" :style="{width:t.progress+'%'}"></div></div>
+                                    <div class="small text-center">{{t.progress}}%</div>
+                                </td>
+                                <td class="text-center"><i class="fas fa-star" :class="t.isImportant?'text-warning':'text-black-50 opacity-25'" style="cursor:pointer" @click="toggleBool(t,'isImportant')"></i></td>
+                                <td class="text-center"><i class="fas fa-fire" :class="t.isUrgent?'text-danger':'text-black-50 opacity-25'" style="cursor:pointer" @click="toggleBool(t,'isUrgent')"></i></td>
+                                <td class="text-center">
+                                    <button class="btn btn-sm text-primary p-0 me-2" @click="editItem(t)"><i class="fas fa-edit"></i></button>
+                                    <button class="btn btn-sm text-success p-0 me-2" @click="addItem(t)" :disabled="t.level>=4"><i class="fas fa-plus-circle"></i></button>
+                                    <button class="btn btn-sm text-danger p-0" @click="delItem(t.id)"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 四象限 -->
+            <div v-if="view==='matrix'">
+                <div class="matrix-grid">
+                    <div style="grid-column:1" class="text-center fw-bold text-danger bg-danger-subtle rounded py-2">紧急</div>
+                    <div style="grid-column:2" class="text-center fw-bold text-primary bg-primary-subtle rounded py-2">不紧急</div>
+                    <div class="quadrant q1">
+                        <div class="text-danger small fw-bold mb-2">重要</div>
+                        <div v-for="t in getLeafs(true, true)" class="task-card" @click="editItem(t)">
+                            <div class="fw-bold">{{t.title}}</div>
+                            <div class="d-flex justify-content-between small text-muted mt-2"><span>{{t.owner}}</span> <span>{{t.progress}}%</span></div>
+                            <div class="progress mt-2" style="height:4px"><div class="progress-bar bg-danger" :style="{width:t.progress+'%'}"></div></div>
+                        </div>
+                    </div>
+                    <div class="quadrant q2">
+                        <div class="text-primary small fw-bold mb-2">重要</div>
+                        <div v-for="t in getLeafs(true, false)" class="task-card" @click="editItem(t)">
+                            <div class="fw-bold">{{t.title}}</div>
+                            <div class="d-flex justify-content-between small text-muted mt-2"><span>{{t.owner}}</span> <span>{{t.progress}}%</span></div>
+                            <div class="progress mt-2" style="height:4px"><div class="progress-bar bg-primary" :style="{width:t.progress+'%'}"></div></div>
+                        </div>
+                    </div>
+                    <div class="quadrant q3">
+                        <div class="text-warning small fw-bold mb-2">不重要</div>
+                        <div v-for="t in getLeafs(false, true)" class="task-card" @click="editItem(t)">
+                            <div>{{t.title}}</div>
+                            <div class="progress mt-2" style="height:4px"><div class="progress-bar bg-warning" :style="{width:t.progress+'%'}"></div></div>
+                        </div>
+                    </div>
+                    <div class="quadrant q4">
+                        <div class="text-secondary small fw-bold mb-2">不重要</div>
+                        <div v-for="t in getLeafs(false, false)" class="task-card" @click="editItem(t)">
+                            <div>{{t.title}}</div>
+                            <div class="progress mt-2" style="height:4px"><div class="progress-bar bg-secondary" :style="{width:t.progress+'%'}"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 甘特图 -->
+            <div v-if="view==='gantt'">
+                <div class="d-flex align-items-center mb-3">
+                    <span class="me-2 fw-bold text-secondary">时间精度:</span>
+                    <select class="form-select form-select-sm w-auto" v-model="ganttScale">
+                        <option value="day">日</option><option value="week">周</option><option value="month">月</option>
+                    </select>
+                </div>
+                <div class="gantt-wrapper">
+                    <div class="gantt-sidebar">
+                        <div class="gantt-header ps-3 fw-bold text-secondary">任务名称</div>
+                        <div v-for="t in flatTasks" class="gantt-row ps-2">
+                            <div style="padding-left:{{t.level*15}}px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis" :title="t.title">
+                                <i v-if="t.hasChildren" class="fas small me-1 text-muted" :class="t.expanded?'fa-caret-down':'fa-caret-right'" @click="toggleExpand(t)"></i> {{t.title}}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="gantt-main">
+                        <div class="gantt-header" :style="{width: ganttWidth+'px'}">
+                            <div v-for="c in ganttCols" class="d-flex align-items-center justify-content-center border-end" :style="{width: colW+'px', flexShrink:0, background: c.isToday?'#e8f0fe':''}">
+                                <small class="text-secondary">{{c.label}}</small>
+                            </div>
+                        </div>
+                        <div v-for="t in flatTasks" class="gantt-row" :style="{width: ganttWidth+'px'}">
+                            <div v-for="c in ganttCols" class="border-end h-100" :style="{width: colW+'px', flexShrink:0}"></div>
+                            <div class="gantt-bar" :style="getBarStyle(t)" @click="editItem(t)" :title="t.progressDesc">
+                                <div class="gantt-progress-overlay" :style="{width: t.progress+'%'}"></div>
+                                <span style="position:relative; z-index:2; text-shadow:0 0 2px rgba(0,0,0,0.5)">{{t.title}}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 协同弹窗 -->
+    <div v-if="showCollab" class="modal-mask" @click.self="showCollab=false">
+        <div class="modal-panel">
+            <h4 class="mb-4"><i class="fas fa-satellite-dish me-2 text-primary"></i>多人在线协同</h4>
+            <div class="alert alert-info small py-2">
+                <strong><i class="fas fa-info-circle"></i> 提示：</strong> 部署在 GitHub Pages 后，连接速度取决于你和同事的网络环境。如果遇到“连接超时”，请多试几次或尝试手机热点。
+            </div>
+            
+            <ul class="nav nav-pills mb-4 nav-justified">
+                <li class="nav-item"><a class="nav-link" :class="{active:mode==='host'}" href="#" @click="mode='host'">我是房主</a></li>
+                <li class="nav-item"><a class="nav-link" :class="{active:mode==='guest'}" href="#" @click="mode='guest'">我是访客</a></li>
+            </ul>
+
+            <div v-if="mode==='host'">
+                <div class="mb-3">
+                    <label class="form-label">设置房间ID (建议英文):</label>
+                    <input class="form-control" v-model="inputId" placeholder="例如: team2025">
+                </div>
+                <button class="btn btn-primary w-100 py-2" @click="startHost" :disabled="loading">
+                    <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span> 创建房间
+                </button>
+            </div>
+
+            <div v-if="mode==='guest'">
+                <div class="mb-3">
+                    <label class="form-label">输入房主ID:</label>
+                    <input class="form-control" v-model="inputId" placeholder="例如: team2025">
+                </div>
+                <button class="btn btn-success w-100 py-2" @click="joinGame" :disabled="loading">
+                    <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span> 加入房间
+                </button>
+            </div>
+
+            <div class="log-box" v-if="logs.length">
+                <div v-for="(log, i) in logs" :key="i">> {{ log }}</div>
+            </div>
+
+            <button class="btn btn-link w-100 mt-3 text-secondary" @click="showCollab=false">关闭</button>
+        </div>
+    </div>
+
+    <!-- 编辑弹窗 -->
+    <div v-if="editing" class="modal-mask" @click.self="editing=null">
+        <div class="modal-panel">
+            <h5 class="mb-3 border-bottom pb-2">任务详情</h5>
+            <div class="mb-3"><label class="form-label small text-muted">标题</label><input class="form-control" v-model="editing.title"></div>
+            <div class="row mb-3">
+                <div class="col"><label class="form-label small text-muted">负责人</label><input class="form-control" v-model="editing.owner"></div>
+                <div class="col"><label class="form-label small text-muted">开始时间</label><input type="date" class="form-control" v-model="editing.start"></div>
+            </div>
+            <div class="mb-3"><label class="form-label small text-muted">进度描述</label><textarea class="form-control" rows="2" v-model="editing.progressDesc"></textarea></div>
+            <div class="mb-3">
+                <label class="form-label small text-muted d-flex justify-content-between"><span>进度</span> <span class="text-primary fw-bold">{{editing.progress}}%</span></label>
+                <input type="range" class="form-range" v-model.number="editing.progress" min="0" max="100" step="5">
+            </div>
+            <div class="row mb-4"><div class="col"><label class="form-label small text-muted">计划天数</label><input type="number" class="form-control" v-model.number="editing.days"></div></div>
+            <div class="text-end">
+                <button class="btn btn-light me-2" @click="editing=null">取消</button>
+                <button class="btn btn-primary px-4" @click="editing=null">确定</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 资源库 (国内极速 CDN) -->
+<script src="https://cdn.staticfile.org/vue/3.2.47/vue.global.prod.min.js"></script>
+<script src="https://cdn.staticfile.org/peerjs/1.4.7/peerjs.min.js"></script>
+<script src="https://cdn.staticfile.org/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdn.staticfile.org/pptxgenjs/3.12.0/pptxgen.bundle.js"></script>
+
+<script>
+    const { createApp, nextTick } = Vue;
+    // 2. 超强 STUN 列表 (全球穿透)
+    const PEER_CONFIG = {
+        config: {
+            'iceServers': [
+                { url: 'stun:stun.qq.com:3478' },
+                { url: 'stun:stun.miwifi.com:3478' },
+                { url: 'stun:stun.chat.bilibili.com:3478' },
+                { url: 'stun:stun.l.google.com:19302' },
+                { url: 'stun:stun1.l.google.com:19302' },
+                { url: 'stun:global.stun.twilio.com:3478' }
+            ]
+        },
+        debug: 1 // 减少控制台噪音
+    };
+
+    createApp({
+        data() { return {
+            view: 'list', tasks: [], newItem: this.emptyItem(), editing: null, ganttScale: 'day',
+            showCollab: false, mode: 'host', inputId: '', loading: false, isConnected: false, isHost: false, roomId: '', logs: [],
+            peer: null, connections: [], hostConn: null, isSyncing: false, lastSync: 0, remoteUpdating: false
+        }},
+        mounted() {
+            document.getElementById('loading-mask').style.opacity = '0';
+            setTimeout(() => document.getElementById('loading-mask').style.display = 'none', 500);
+            try { const s = localStorage.getItem('pm_v16_data'); if(s) this.tasks = JSON.parse(s); } catch(e){}
+            this.$watch('tasks', () => {
+                if (this.remoteUpdating) return; 
+                try { localStorage.setItem('pm_v16_data', JSON.stringify(this.tasks)); } catch(e){}
+                this.throttledSync();
+            }, { deep: true });
+        },
+        computed: {
+            flatTasks() { const res=[]; const walk=(l,lvl)=>{ l.forEach(t=>{ if(t.expanded===undefined)t.expanded=true; res.push({...t,level:lvl,hasChildren:t.children?.length>0}); if(t.children?.length&&t.expanded)walk(t.children,lvl+1); }); }; walk(this.tasks,0); return res; },
+            colW() { return this.ganttScale==='day'?40:(this.ganttScale==='week'?60:80); },
+            ganttCols() { const cols=[]; let d=new Date(); d.setDate(d.getDate()-5); for(let i=0;i<60;i++){ let l=`${d.getMonth()+1}/${d.getDate()}`; if(this.ganttScale==='month')l=`${d.getMonth()+1}月`; cols.push({date:new Date(d),label:l,isToday:d.toDateString()===new Date().toDateString()}); d.setDate(d.getDate()+(this.ganttScale==='week'?7:(this.ganttScale==='month'?30:1))); } return cols; },
+            ganttWidth() { return this.ganttCols.length*this.colW; }, ganttStart() { return this.ganttCols[0].date; }
+        },
+        methods: {
+            log(msg) { this.logs.push(`[${new Date().toLocaleTimeString()}] ${msg}`); },
+            copyId() { navigator.clipboard.writeText(this.roomId).then(()=>alert('房间ID已复制')); },
+            emptyItem() { return { id: Date.now(), title:'', owner:'', start: new Date().toISOString().split('T')[0], days:1, progress:0, progressDesc:'', completed:false, isImportant:false, isUrgent:false, children:[], expanded:true }; },
+            addItem(p) { const i={...this.emptyItem(), id:Date.now()+Math.random().toString(36).substr(2)}; if(p){if(!p.children)p.children=[];p.children.push(i);p.expanded=true;}else{if(!this.newItem.title)return alert("请输入标题");Object.assign(i,this.newItem);this.tasks.push(i);this.newItem=this.emptyItem();} },
+            delItem(id) { if(!confirm("确认删除？"))return; const del=(l)=>{const i=l.findIndex(x=>x.id===id);if(i>-1){l.splice(i,1);return true;}for(const t of l)if(t.children&&del(t.children))return true;}; del(this.tasks); },
+            editItem(t) { this.editing=this.findItem(this.tasks,t.id); }, findItem(l,id) { for(const t of l){if(t.id===id)return t;if(t.children){const f=this.findItem(t.children,id);if(f)return f;}} },
+            toggleExpand(t) { const x=this.findItem(this.tasks,t.id);if(x)x.expanded=!x.expanded; }, toggleBool(t,k) { const x=this.findItem(this.tasks,t.id);if(x)x[k]=!x[k]; },
+            getLeafs(imp,urg) { const r=[]; const w=(l)=>l.forEach(t=>{if((!t.children?.length)&&!t.completed&&t.isImportant===imp&&t.isUrgent===urg)r.push(t);if(t.children)w(t.children);}); w(this.tasks); return r; },
+            getBarStyle(t) { let d=(new Date(t.start)-this.ganttStart)/86400000; let f=1; if(this.ganttScale==='week'){d/=7;f=1/7;} if(this.ganttScale==='month'){d/=30;f=1/30;} let l=d*this.colW; let w=t.days*f*this.colW; let bg='#6c757d'; if(t.isImportant)bg='#0d6efd'; if(t.isUrgent)bg='#ffc107'; if(t.isImportant&&t.isUrgent)bg='#dc3545'; return {left:l+'px',width:Math.max(w,10)+'px',backgroundColor:bg}; },
+            
+            // --- 协同核心 (互联网优化版) ---
+            openCollab() { this.showCollab=true; this.logs=[]; },
+            initPeer(id) { return new Peer(id, PEER_CONFIG); },
+            startHost() {
+                if(!this.inputId) return alert("请输入房间ID");
+                this.loading=true; this.logs=["连接公共服务器..."];
+                try {
+                    this.peer = this.initPeer(this.inputId);
+                    this.peer.on('open', (id)=>{ this.roomId=id;this.isHost=true;this.isConnected=true;this.loading=false;this.showCollab=false; this.log("房间创建成功"); });
+                    this.peer.on('error', (e)=>{ this.loading=false;this.log("错误: "+e.type); alert("ID已被占用或连接失败"); });
+                    this.peer.on('connection', (c)=>{
+                        this.log("访客接入请求...");
+                        this.connections.push(c);
+                        c.on('open', ()=>{ this.log("通道建立，发送数据"); c.send({type:'WELCOME', data:this.tasks}); });
+                        c.on('data', (d)=>this.handleData(d,c));
+                        c.on('close', ()=>this.connections=this.connections.filter(x=>x!==c));
+                    });
+                } catch(e) { this.log(e.message); this.loading=false; }
+            },
+            joinGame() {
+                if(!this.inputId) return alert("请输入房主ID");
+                this.loading=true; this.logs=["正在寻找房间..."];
+                try {
+                    this.peer = this.initPeer();
+                    this.peer.on('open', ()=>{
+                        this.log("已连接服务器，尝试穿透防火墙...");
+                        const c = this.peer.connect(this.inputId, { reliable: true });
+                        
+                        // 15秒握手超时
+                        const tm = setTimeout(()=>{ if(this.loading){this.loading=false;this.log("连接超时：房主可能离线或网络受限");alert("连接超时，请重试");} }, 15000);
+                        
+                        c.on('open', ()=>{ this.log("物理连接成功，等待握手..."); c.send({type:'HELLO'}); });
+                        c.on('data', (d)=>{
+                            if(d.type==='WELCOME'){ 
+                                clearTimeout(tm); this.hostConn=c; this.roomId=this.inputId; this.isHost=false; this.isConnected=true; 
+                                this.loading=false; this.showCollab=false; this.handleData(d); alert("连接成功！"); 
+                            } else { this.handleData(d); }
+                        });
+                        c.on('close', ()=>{ alert("与房主断开连接"); this.disconnect(); });
+                        c.on('error', (e)=>{ clearTimeout(tm); this.loading=false; this.log("连接错误: "+e); });
+                    });
+                    this.peer.on('error', (e)=>{ this.loading=false; this.log("Peer错误: "+e.type); });
+                } catch(e){ this.log(e.message); this.loading=false; }
+            },
+            handleData(msg, sender) {
+                if(msg.type==='SYNC' || msg.type==='WELCOME') {
+                    this.remoteUpdating=true; this.tasks=msg.data;
+                    nextTick(()=>{ this.remoteUpdating=false; if(this.isHost&&sender) this.connections.forEach(c=>{if(c!==sender&&c.open)c.send(msg)}); });
+                }
+                if(msg.type==='HELLO'&&this.isHost&&sender) sender.send({type:'WELCOME',data:this.tasks});
+            },
+            throttledSync() { if(!this.isConnected)return; const now=Date.now(); if(now-this.lastSync>800){this.sendData();this.lastSync=now;}else{clearTimeout(this.syncTimer);this.syncTimer=setTimeout(()=>this.sendData(),800);} },
+            sendData() { this.isSyncing=true; const p={type:'SYNC',data:JSON.parse(JSON.stringify(this.tasks))}; if(this.isHost)this.connections.forEach(c=>c.open&&c.send(p)); else if(this.hostConn?.open)this.hostConn.send(p); setTimeout(()=>this.isSyncing=false,500); },
+            disconnect() { if(this.peer)this.peer.destroy(); this.isConnected=false; this.isHost=false; this.connections=[]; this.hostConn=null; },
+            saveData() { this.saveLocal(); alert("已保存到浏览器"); }, saveLocal() { localStorage.setItem('pm_v16_data', JSON.stringify(this.tasks)); },
+            exportJSON() { const b=new Blob([JSON.stringify(this.tasks)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='project.json'; a.click(); },
+            importJSON(e) { const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=(v)=>{ try{this.tasks=JSON.parse(v.target.result);alert("导入成功");}catch(e){alert("错误");} }; r.readAsText(f); },
+            exportPPT() { html2canvas(document.getElementById('capture-area')).then(c=>{ const p=new PptxGenJS(); const s=p.addSlide(); s.addImage({data:c.toDataURL(),x:0.5,y:0.5,w:9,h:5}); p.writeFile({fileName:'Project.pptx'}); }); }
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
